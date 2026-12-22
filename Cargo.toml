@@ -12,26 +12,26 @@ path = "src/main.rs"
 vendored-openssl = ["git2/vendored-openssl"]
 
 [dependencies]
-anyhow = "1.0.104"
-clap = {version = "4.6.7", features = ["derive", "env", "string"]}
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive", "env", "string"] }
 dirs-next = "2"
-git2 = {version = "0.21.0", features = ["https", "vendored-libgit2"]}
+git2 = {version = "0.22.0", features = ["https", "vendored-libgit2"]}
 glob = "0.3.4"
-serde = {version = "1.0.229", features = ["derive"]}
+serde = {version = "1.0.230", features = ["derive"]}
 thiserror = "2.0.21"
-ureq = "3.4.2"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 yaml_serde = "0.10.7"
-zip = {version = "9.0.3", default-features = false, features = ["deflate"]}
+zip = {version = "9.10.0", default-features = false, features = ["deflate"]}
 tempfile = "3"
-url = "2"
-httpdate = "1.0.3"
-sha2 = "0.11.0"
-tar = "0.4.46"
-flate2 = "1.1.10"
-
+url = "2.5.9"
+httpdate = "1.0.4"
+sha2 = "0.11.3"
+tar = "0.4.47"
+flate2 = "1.1.11"
 fluent-bundle = "0.16.0"
 unic-langid = "0.9.6"
 sys-locale = "0.3.2"
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56.0"

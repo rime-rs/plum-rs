@@ -66,7 +66,7 @@ pub fn install(
     fs::create_dir_all(plum)?;
     let temp = tempfile::tempdir_in(plum)?;
     let root = if source.starts_with("https://") || source.starts_with("http://") {
-        let bytes = ureq::get(source)
+        let bytes = crate::download::get(source)
             .call()?
             .into_body()
             .with_config()

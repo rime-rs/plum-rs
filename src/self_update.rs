@@ -58,7 +58,7 @@ pub fn replace_verified(path: &Path, bytes: &[u8], expected: &str) -> Result<()>
 
 pub fn update() -> Result<()> {
     let content =
-        ureq::get("https://api.github.com/repos/rime-rs/plum-rs/releases/latest")
+        crate::download::get("https://api.github.com/repos/rime-rs/plum-rs/releases/latest")
             .header("User-Agent", "plum-rs")
             .call()?
             .into_body()
@@ -94,7 +94,7 @@ pub fn update() -> Result<()> {
             bail!("{}", tr!("unofficial-release"));
         }
     }
-    let sums = ureq::get(&sums.browser_download_url)
+    let sums = crate::download::get(&sums.browser_download_url)
         .call()?
         .into_body()
         .read_to_string()?;
@@ -107,7 +107,7 @@ pub fn update() -> Result<()> {
             (name == asset_name).then_some(sum)
         })
         .context(tr!("missing-checksum"))?;
-    let bytes = ureq::get(&binary.browser_download_url)
+    let bytes = crate::download::get(&binary.browser_download_url)
         .call()?
         .into_body()
         .with_config()

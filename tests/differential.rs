@@ -26,7 +26,7 @@ fn fixture(cache: &Path, name: &str) -> PathBuf {
     fs::create_dir_all(&path).unwrap();
     fs::write(path.join("a.yaml"), "schema: original\n").unwrap();
     let mut options = git2::RepositoryInitOptions::new();
-    options.initial_head("master");
+    options.initial_head("master").unwrap();
     let repo = git2::Repository::init_opts(&path, &options).unwrap();
     let mut index = repo.index().unwrap();
     index.add_path(Path::new("a.yaml")).unwrap();

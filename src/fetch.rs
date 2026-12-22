@@ -31,7 +31,7 @@ fn clone(pkg: &PackageRef, path: &Path) -> Result<()> {
     let mut builder = git2::build::RepoBuilder::new();
     builder.fetch_options(options);
     if let Some(branch) = &pkg.branch {
-        builder.branch(branch);
+        builder.branch(branch)?;
     }
     let repo = builder.clone(&pkg.clone_url(), &checkout)?;
     if let Ok(head) = repo.head()

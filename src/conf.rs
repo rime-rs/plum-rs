@@ -126,7 +126,7 @@ fn parse(content: &str) -> Result<Vec<Statement>> {
 
 pub fn fetch_conf_url(url: &str) -> Result<String> {
     println!("{}", tr!("conf-fetch", "url" => url));
-    Ok(ureq::get(url)
+    Ok(crate::download::get(url)
         .call()?
         .into_body()
         .read_to_string()?)
