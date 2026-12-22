@@ -6,7 +6,9 @@ pub fn download(url: &str, path: &Path) -> Result<()> {
     if let Ok(modified) = std::fs::metadata(path).and_then(|m| m.modified()) {
         request = request.header("If-Modified-Since", httpdate::fmt_http_date(modified));
     }
-    let response = request.call().with_context(|| format!("下载失败: {url}"))?;
+    let response = request
+        .call()
+        .with_context(|| tr!("download-failure", "url" => url))?;
     if response.status() == 304 {
         return Ok(());
     }

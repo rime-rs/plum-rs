@@ -35,7 +35,7 @@ pub struct Recipe {
 
 pub fn load_recipe(file: &Path) -> Result<Recipe> {
     from_str(&std::fs::read_to_string(file)?)
-        .with_context(|| format!("解析 recipe.yaml 失败: {}", file.display()))
+        .with_context(|| tr!("recipe-parse", "path" => file.display()))
 }
 
 /// Expand named options only. Shell commands and unknown variables fail before writes.
@@ -59,7 +59,7 @@ fn expand(
             continue;
         }
         if c == '`' || (c == '$' && chars.peek() == Some(&'(')) {
-            bail!("Shell 命令替换需要 --shell-compat");
+            bail!("{}", tr!("recipe-shell"));
         }
         if c != '$' {
             out.push(c);
@@ -81,7 +81,7 @@ fn expand(
                 match chars.next() {
                     Some('}') => break,
                     Some(c) => expr.push(c),
-                    None => bail!("recipe 变量未闭合"),
+                    None => bail!("{}", tr!("recipe-var-unclosed")),
                 }
             }
         } else {
@@ -98,7 +98,7 @@ fn expand(
             .split_once(":-")
             .map_or((expr.as_str(), None), |(k, v)| (k, Some(v)));
         if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-            bail!("不支持 recipe 变量: {expr}");
+            bail!("{}", tr!("recipe-var", "expr" => expr));
         }
         let value = options
             .get(key)
@@ -135,7 +135,7 @@ pub fn install_named_recipe(
 ) -> Result<usize> {
     let recipe = load_recipe(file)?;
     if recipe.patch.is_some() {
-        bail!("不支持 recipe.patch；请使用 patch_files: 文件名: 补丁映射");
+        bail!("{}", tr!("recipe-patch"));
     }
     if let Some(stem) = file
         .file_name()
@@ -148,7 +148,7 @@ pub fn install_named_recipe(
             .and_then(Value::as_str)
             != Some(stem)
     {
-        bail!("recipe.Rx 缺失或与文件名 '{stem}' 不一致");
+        bail!("{}", tr!("recipe-rx", "stem" => stem));
     }
     let content = std::fs::read_to_string(file)?;
     let mut vars: HashMap<String, String> = std::env::vars_os()
@@ -181,13 +181,13 @@ pub fn install_named_recipe(
                 .path_segments()
                 .and_then(|mut s| s.next_back())
                 .filter(|s| !s.is_empty())
-                .context("下载 URL 缺少文件名")?
+                .context(tr!("recipe-url-filename"))?
                 .to_string();
             (name, spec)
         };
         let parsed = url::Url::parse(&url)?;
         if !matches!(parsed.scheme(), "http" | "https") {
-            bail!("不支持下载协议: {url}");
+            bail!("{}", tr!("recipe-protocol", "url" => url));
         }
         safe_join(package, &name)?;
         downloads.push((name, url));
@@ -216,10 +216,9 @@ pub fn install_named_recipe(
                 .collect()
         };
         let body = expand(&body, &vars, &mut used)?;
-        let value: Value =
-            from_str(&body).context("补丁不是有效 YAML；需要 Shell 的配方请使用 --shell-compat")?;
+        let value: Value = from_str(&body).context(tr!("recipe-yaml"))?;
         if !value.is_mapping() && !value.is_sequence() && !value.is_null() {
-            bail!("patch_files.{name} 必须是映射或序列");
+            bail!("{}", tr!("recipe-patch-type", "name" => name));
         }
         patches.insert(expanded_name, body);
     }
@@ -232,7 +231,7 @@ pub fn install_named_recipe(
     }
     for (name, url) in downloads {
         let path = safe_join(package, &name)?;
-        println!("检查外部文件更新: {url}");
+        println!("{}", tr!("recipe-check", "url" => url));
         crate::download::download(&url, &path)?;
     }
     let patterns = patterns.unwrap_or_default();
@@ -387,7 +386,7 @@ fn collect_files(patterns: &[String], package: &Path) -> Result<BTreeMap<String,
             matched = true;
         }
         if !matched {
-            bail!("匹配不到 install_files 文件: {pattern}");
+            bail!("{}", tr!("recipe-pattern", "pattern" => pattern));
         }
     }
     Ok(files)

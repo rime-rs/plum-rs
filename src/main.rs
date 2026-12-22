@@ -1,3 +1,5 @@
+#[macro_use]
+mod localization;
 mod archive;
 mod build_data;
 mod conf;
@@ -13,7 +15,7 @@ mod self_update;
 mod target;
 
 use anyhow::{Context, Result, bail};
-use clap::{CommandFactory, Parser, ValueEnum};
+use clap::{Arg, ArgAction, CommandFactory, FromArgMatches, Parser, ValueEnum};
 use std::{
     io::{self, Write},
     path::{Path, PathBuf},
@@ -29,7 +31,12 @@ enum BuildSet {
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "rime-install", version, about = "Rime 配置管理器")]
+#[command(
+    name = "rime-install",
+    version,
+    disable_help_flag = true,
+    disable_version_flag = true
+)]
 struct Cli {
     #[arg(long, env = "RIME_DIR")]
     rime_dir: Option<PathBuf>,
@@ -39,40 +46,105 @@ struct Cli {
     rime_frontend: Option<String>,
     #[arg(long)]
     no_update: bool,
-    /// 按原版菜单选择要安装的包
     #[arg(long, conflicts_with = "interactive")]
     select: bool,
-    /// 循环读取安装目标
     #[arg(long)]
     interactive: bool,
-    /// 扩展默认规则，递归安装 Lua、嵌套词库等；配方中的 install_files 仍优先
     #[arg(long, conflicts_with = "shell_compat")]
     recursive: bool,
-    /// 使用内置上游 Bash 脚本，执行复杂清单与配方；需要 Bash/Git/curl
     #[arg(long)]
     shell_compat: bool,
-    /// 生成 preset/extra/all/minimal 数据到 --rime-dir（默认缓存目录/output）
     #[arg(long,value_enum,conflicts_with_all=["select","interactive","clean_output"])]
     build: Option<BuildSet>,
-    /// 使用 rime_deployer 编译数据；可与 --build 配合
     #[arg(long)]
     compile: bool,
-    /// 将已有输出安装为共享数据
     #[arg(long)]
     install_shared: Option<PathBuf>,
-    /// 打包源码和下载缓存为 tar.gz；默认先生成 all 数据
     #[arg(long)]
     dist: Option<PathBuf>,
     #[arg(long)]
     source_dir: Option<PathBuf>,
-    /// 只清理本工具构建清单记录的文件，保留其他文件
     #[arg(long)]
     clean_output: bool,
     targets: Vec<String>,
 }
 
-fn main() -> Result<()> {
-    let mut cli = Cli::parse();
+fn localized_command() -> clap::Command {
+    let options = tr!("help-options");
+    let mut cmd = Cli::command()
+        .about(tr!("help-about"))
+        .help_template(format!(
+            "{{about-with-newline}}\n{} {{usage}}\n\n{{all-args}}",
+            tr!("help-usage")
+        ))
+        .arg(
+            Arg::new("help")
+                .short('h')
+                .long("help")
+                .action(ArgAction::Help)
+                .help(tr!("help-help"))
+                .help_heading(options.clone()),
+        )
+        .arg(
+            Arg::new("version")
+                .short('V')
+                .long("version")
+                .action(ArgAction::Version)
+                .help(tr!("help-version"))
+                .help_heading(options.clone()),
+        );
+    for (id, message) in [
+        ("rime_dir", "help-rime-dir"),
+        ("plum_dir", "help-plum-dir"),
+        ("rime_frontend", "help-frontend"),
+        ("no_update", "help-no-update"),
+        ("select", "help-select"),
+        ("interactive", "help-interactive"),
+        ("recursive", "help-recursive"),
+        ("shell_compat", "help-shell-compat"),
+        ("build", "help-build"),
+        ("compile", "help-compile"),
+        ("install_shared", "help-install-shared"),
+        ("dist", "help-dist"),
+        ("source_dir", "help-source-dir"),
+        ("clean_output", "help-clean-output"),
+    ] {
+        cmd = cmd.mut_arg(id, |arg| {
+            arg.help(tr!(message))
+                .long_help(tr!(message))
+                .help_heading(options.clone())
+        });
+    }
+    cmd.mut_arg("targets", |arg| {
+        arg.help(tr!("help-targets"))
+            .help_heading(tr!("help-arguments"))
+    })
+}
+
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{}", tr!("error-prefix", "error" => format!("{error:#}")));
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<()> {
+    let matches = localized_command()
+        .try_get_matches()
+        .unwrap_or_else(|error| {
+            if !matches!(
+                error.kind(),
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+            ) && localization::language() != localization::Language::English
+            {
+                eprintln!("{}", tr!("parser-error"));
+            }
+            error.exit()
+        });
+    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     if cli.targets.is_empty()
         && !cli.select
         && !cli.interactive
@@ -82,7 +154,7 @@ fn main() -> Result<()> {
         && cli.dist.is_none()
         && !cli.clean_output
     {
-        Cli::command().print_help()?;
+        localized_command().print_help()?;
         println!();
         return Ok(());
     }
@@ -100,7 +172,7 @@ fn main() -> Result<()> {
         cli.plum_dir
             .clone()
             .or_else(frontend::default_plum_dir)
-            .context("请用 --plum-dir 指定缓存")?,
+            .context(tr!("cache-missing"))?,
     )?;
     let data_mode = cli.build.is_some()
         || cli.compile
@@ -111,12 +183,11 @@ fn main() -> Result<()> {
         Some(path) => path,
         None if data_mode => plum.join("output"),
         None => frontend::guess_rime_dir(cli.rime_frontend.as_deref())?
-            .context("无法探测输出目录，请用 --rime-dir 指定")?,
+            .context(tr!("output-missing"))?,
     })?;
     println!(
-        "Rime 目录: {}\n缓存目录: {}",
-        output.display(),
-        plum.display()
+        "{}",
+        tr!("directories", "rime" => output.display(), "cache" => plum.display())
     );
     if cli.clean_output {
         return build_data::clean(&output);
@@ -126,7 +197,7 @@ fn main() -> Result<()> {
     }
     if let Some(set) = cli.build {
         if !cli.targets.is_empty() {
-            bail!("--build 请勿同时指定安装目标");
+            bail!("{}", tr!("build-conflict"));
         }
         std::fs::create_dir_all(&plum)?;
         let stage = tempfile::tempdir_in(&plum)?;
@@ -200,7 +271,7 @@ fn main() -> Result<()> {
         }
         if cli.interactive {
             loop {
-                print!("输入目标（空行 :preset，q 退出）: ");
+                print!("{} ", tr!("interactive-prompt"));
                 io::stdout().flush()?;
                 let mut line = String::new();
                 if io::stdin().read_line(&mut line)? == 0 {
@@ -218,7 +289,7 @@ fn main() -> Result<()> {
                     line.split_whitespace().map(str::to_string).collect()
                 };
                 if let Err(error) = install_targets(&targets, &plum, &output, &cli) {
-                    eprintln!("安装失败: {error:#}");
+                    eprintln!("{}", tr!("install-failed", "error" => format!("{error:#}")));
                 }
             }
         }
@@ -276,7 +347,7 @@ fn install_targets(targets: &[String], plum: &Path, output: &Path, cli: &Cli) ->
             let recipe = if let Some(name) = &pkg.recipe {
                 let path = files::safe_join(&package, &format!("{name}.recipe.yaml"))?;
                 if !path.is_file() {
-                    bail!("recipe 不存在: {}", path.display());
+                    bail!("{}", tr!("recipe-missing", "path" => path.display()));
                 }
                 Some(path)
             } else {
@@ -292,7 +363,7 @@ fn install_targets(targets: &[String], plum: &Path, output: &Path, cli: &Cli) ->
             };
         }
     }
-    println!("完成：更新 {total} 个文件");
+    println!("{}", tr!("install-completed", "total" => total));
     Ok(())
 }
 
@@ -302,13 +373,13 @@ fn resolve_target(target: Target, plum: &Path) -> Result<Vec<target::PackageRef>
         Target::BuiltinConfig(name) => format!("builtin:{name}-packages.conf"),
         Target::PackageList(list) => list.url,
         Target::LocalConfig(path) => path,
-        Target::Archive(_) => bail!("ZIP 无法展开为包列表"),
+        Target::Archive(_) => bail!("{}", tr!("zip-list")),
     };
     conf::load(&location, plum)?
         .into_iter()
         .map(|raw| match parse_target(&raw)? {
             Target::Package(pkg) => Ok(pkg),
-            _ => bail!("清单目标非法: {raw}"),
+            _ => bail!("{}", tr!("conf-target-invalid", "raw" => raw)),
         })
         .collect()
 }

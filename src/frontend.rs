@@ -42,7 +42,7 @@ fn frontend_path(
             };
             appdata.join("Rime")
         }
-        _ => bail!("未知 rime_frontend: {name}，请显式指定 --rime-dir"),
+        _ => bail!("{}", tr!("frontend-unknown", "name" => name)),
     }))
 }
 

@@ -7,7 +7,7 @@ pub fn collect(root: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
             let entry = entry?;
             let kind = entry.file_type()?;
             if kind.is_symlink() {
-                bail!("构建产物不能包含符号链接");
+                bail!("{}", tr!("build-symlink"));
             }
             if kind.is_dir() {
                 visit(root, &entry.path(), files)?;
@@ -50,7 +50,7 @@ pub fn publish(stage: &Path, output: &Path) -> Result<()> {
 
 pub fn clean(output: &Path) -> Result<()> {
     let marker = output.join(".plum-rs-build-files");
-    let content = fs::read_to_string(&marker).context("没有构建清单，拒绝清理未知目录")?;
+    let content = fs::read_to_string(&marker).context(tr!("build-no-manifest"))?;
     let paths = content
         .lines()
         .map(|name| crate::files::safe_join(output, name))
@@ -69,9 +69,9 @@ pub fn compile(output: &Path) -> Result<()> {
         .arg("--build")
         .arg(output)
         .status()
-        .context("编译方案需要安装 librime 的 rime_deployer")?;
+        .context(tr!("build-deployer-missing"))?;
     if !status.success() {
-        bail!("rime_deployer 编译失败: {status}");
+        bail!("{}", tr!("build-deployer-failed", "status" => status));
     }
     let user = output.join("user.yaml");
     if user.is_file() {
@@ -206,7 +206,7 @@ pub fn install_shared(output: &Path, destination: &Path) -> Result<()> {
 
 pub fn dist(source: &Path, plum: &Path, destination: &Path) -> Result<()> {
     if !source.join("Cargo.toml").is_file() {
-        bail!("--dist 需要 plum-rs 源码目录，请使用 --source-dir");
+        bail!("{}", tr!("dist-source"));
     }
     let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
         Vec::new(),
@@ -234,7 +234,7 @@ pub fn dist(source: &Path, plum: &Path, destination: &Path) -> Result<()> {
                 continue;
             }
             if kind.is_symlink() {
-                bail!("源码归档不支持符号链接: {}", path.display());
+                bail!("{}", tr!("dist-symlink", "path" => path.display()));
             }
             if kind.is_dir() {
                 append(builder, root, &path, prefix, destination)?;

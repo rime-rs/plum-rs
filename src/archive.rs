@@ -14,13 +14,15 @@ pub fn unpack<R: Read + Seek>(reader: R, directory: &Path) -> Result<PathBuf> {
         let mut entry = zip.by_index(i)?;
         safe_join(directory, &entry.name()?)?;
         if entry.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
-            bail!("ZIP 中不允许符号链接");
+            bail!("{}", tr!("zip-symlink"));
         }
-        let name = entry.enclosed_name().context("ZIP 路径超出目录")?;
+        let name = entry.enclosed_name().context(tr!("zip-escape"))?;
         let path = safe_join(directory, &name.to_string_lossy())?;
-        total = total.checked_add(entry.size()).context("ZIP 文件过大")?;
+        total = total
+            .checked_add(entry.size())
+            .context(tr!("zip-too-large"))?;
         if total > 512 * 1024 * 1024 {
-            bail!("ZIP 解压大小超过 512 MiB");
+            bail!("{}", tr!("zip-limit"));
         }
         if entry.is_dir() {
             fs::create_dir_all(path)?;
@@ -30,7 +32,7 @@ pub fn unpack<R: Read + Seek>(reader: R, directory: &Path) -> Result<PathBuf> {
             let size = entry.size();
             let copied = std::io::copy(&mut entry.by_ref().take(size + 1), &mut output)?;
             if copied != size {
-                bail!("ZIP 文件大小不匹配");
+                bail!("{}", tr!("zip-size-mismatch"));
             }
         }
     }
@@ -73,7 +75,7 @@ pub fn install(
         unpack(std::io::Cursor::new(bytes), temp.path())?
     } else {
         unpack(
-            fs::File::open(source).with_context(|| format!("读取 ZIP: {source}"))?,
+            fs::File::open(source).with_context(|| tr!("zip-read", "source" => source))?,
             temp.path(),
         )?
     };

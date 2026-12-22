@@ -58,7 +58,7 @@ fn tokenize(content: &str) -> Result<Vec<String>> {
         }
     }
     if quote.is_some() {
-        bail!("清单引号未闭合");
+        bail!("{}", tr!("conf-quote"));
     }
     if !word.is_empty() {
         tokens.push(word);
@@ -82,21 +82,21 @@ fn parse(content: &str) -> Result<Vec<Statement>> {
                 if tokens.get(i).map(String::as_str) != Some("=")
                     || tokens.get(i + 1).map(String::as_str) != Some("(")
                 {
-                    bail!("非法 package_list 数组");
+                    bail!("{}", tr!("conf-array"));
                 }
                 i += 2;
                 let mut values = Vec::new();
                 while i < tokens.len() && tokens[i] != ")" {
                     if tokens[i] != "\n" {
                         if tokens[i].contains(['$', '`', '(']) {
-                            bail!("不支持清单中的 Shell 表达式: {}", tokens[i]);
+                            bail!("{}", tr!("conf-shell", "expr" => tokens[i]));
                         }
                         values.push(tokens[i].clone());
                     }
                     i += 1;
                 }
                 if i == tokens.len() {
-                    bail!("package_list 未闭合");
+                    bail!("{}", tr!("conf-unclosed"));
                 }
                 i += 1;
                 statements.push(if append {
@@ -110,23 +110,26 @@ fn parse(content: &str) -> Result<Vec<Statement>> {
                 let name = tokens
                     .get(i)
                     .filter(|s| s.as_str() != "\n")
-                    .context("source 缺少文件名")?
+                    .context(tr!("conf-source-missing"))?
                     .clone();
                 statements.push(Statement::Source(name));
                 i += 1;
             }
-            other => bail!("不支持的清单语句: {other}"),
+            other => bail!("{}", tr!("conf-statement", "other" => other)),
         }
     }
     if statements.is_empty() {
-        bail!("conf 文件中找不到 package_list 或 source");
+        bail!("{}", tr!("conf-empty"));
     }
     Ok(statements)
 }
 
 pub fn fetch_conf_url(url: &str) -> Result<String> {
-    println!("获取配置列表: {url}");
-    Ok(ureq::get(url).call()?.into_body().read_to_string()?)
+    println!("{}", tr!("conf-fetch", "url" => url));
+    Ok(ureq::get(url)
+        .call()?
+        .into_body()
+        .read_to_string()?)
 }
 
 pub fn builtin(name: &str) -> Option<&'static str> {
@@ -151,7 +154,7 @@ fn expand(
     result: &mut Vec<String>,
 ) -> Result<()> {
     if stack.len() >= 32 || stack.iter().any(|s| s == location) {
-        bail!("清单 source 循环或嵌套过深: {location}");
+        bail!("{}", tr!("conf-cycle", "location" => location));
     }
     stack.push(location.into());
     let remote = location.starts_with("https://") || location.starts_with("http://");
@@ -163,10 +166,10 @@ fn expand(
         if local.exists() {
             std::fs::read_to_string(local)?
         } else {
-            builtin(name).context("未知内置清单")?.into()
+            builtin(name).context(tr!("conf-unknown"))?.into()
         }
     } else {
-        std::fs::read_to_string(path).with_context(|| format!("读取清单: {location}"))?
+        std::fs::read_to_string(path).with_context(|| tr!("conf-read", "location" => location))?
     };
     for statement in parse(&content)? {
         match statement {
@@ -186,7 +189,7 @@ fn expand(
                     }
                 }
                 if name.contains(['$', '`']) {
-                    bail!("不支持 source 表达式: {name}");
+                    bail!("{}", tr!("conf-source-expr", "name" => name));
                 }
                 let next = if rooted {
                     let local = plum_dir.join(&name);

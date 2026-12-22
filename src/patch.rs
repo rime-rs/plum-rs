@@ -36,7 +36,7 @@ pub fn bodies(content: &str) -> Result<BTreeMap<String, String>> {
 
 pub fn apply(existing: &str, body: &str, identity: &str) -> Result<String> {
     if identity.contains(['\r', '\n']) {
-        bail!("配方标识不能包含换行");
+        bail!("{}", tr!("patch-newline"));
     }
     let newline = if existing.contains("\r\n") {
         "\r\n"
@@ -60,7 +60,7 @@ pub fn apply(existing: &str, body: &str, identity: &str) -> Result<String> {
         lines.push(line.to_string());
     }
     if removing {
-        bail!("已有配方补丁标记未闭合: {identity}");
+        bail!("{}", tr!("patch-unclosed", "identity" => identity));
     }
     let header = lines.iter().position(|line| line.trim_end() == "__patch:");
     let header = if let Some(header) = header {

@@ -9,14 +9,14 @@ use std::{
 pub fn safe_join(root: &Path, name: &str) -> Result<PathBuf> {
     let normalized = name.replace('\\', "/");
     if normalized.is_empty() || normalized.contains(':') || normalized.contains('\0') {
-        bail!("非法相对路径: {name}");
+        bail!("{}", tr!("path-invalid", "name" => name));
     }
     let rel = Path::new(&normalized);
     if rel
         .components()
         .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
     {
-        bail!("路径超出目录: {name}");
+        bail!("{}", tr!("path-escape", "name" => name));
     }
     let mut path = root.to_path_buf();
     for part in rel.components() {
@@ -24,14 +24,14 @@ pub fn safe_join(root: &Path, name: &str) -> Result<PathBuf> {
         if let Ok(meta) = fs::symlink_metadata(&path)
             && meta.file_type().is_symlink()
         {
-            bail!("不允许符号链接: {}", path.display());
+            bail!("{}", tr!("symlink-forbidden", "path" => path.display()));
         }
     }
     Ok(path)
 }
 
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
-    let parent = path.parent().context("文件没有父目录")?;
+    let parent = path.parent().context(tr!("file-no-parent"))?;
     fs::create_dir_all(parent)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     temp.write_all(bytes)?;
@@ -68,12 +68,11 @@ pub fn commit(output: &Path, files: BTreeMap<String, Vec<u8>>) -> Result<usize> 
                 }
             }
             bail!(
-                "写入 {} 失败: {error:#}; 回滚错误: {:?}",
-                path.display(),
-                rollback_errors
+                "{}",
+                tr!("write-rollback", "path" => path.display(), "error" => format!("{error:#}"), "rollback" => format!("{:?}", rollback_errors))
             );
         }
-        println!("安装/更新: {}", path.display());
+        println!("{}", tr!("install-file", "path" => path.display()));
     }
     Ok(changes.len())
 }

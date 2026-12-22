@@ -17,6 +17,8 @@ rime-install --select :all
 
 无参数运行仅显示帮助并退出，不联网、不下载、不修改配置。只指定目录、`--no-update` 或 `--shell-compat` 等选项而未指定目标或操作时，也只显示帮助。安装预设包需显式运行 `rime-install :preset`。
 
+CLI 自动跟随系统语言（简体中文、繁體中文、English、日本語、한국어），其他语言回退到英文。设置 `PLUM_LANG=zh-Hans`、`zh-Hant`、`en-US`、`ja-JP` 或 `ko-KR` 可覆盖语言。clap、系统和底层依赖产生的原始诊断，以及 `--shell-compat` 的上游脚本输出，可能保留原始语言。
+
 `--select` 显示编号菜单（未指定候选目标时使用 `:preset`），输入编号或包名进行多选，菜单会显示当前已选的包，同一个包不会重复添加。`clear` 重选、`.` 确认安装、`quit` 取消；输入结束但未确认时不会安装。`--interactive` 是额外的循环输入模式；空行安装 `:preset`，`q` 退出。
 
 ## 目录与缓存

@@ -128,11 +128,9 @@ done
     } else {
         command.env_remove("no_update");
     }
-    let status = command
-        .status()
-        .context("Shell 兼容模式需要 Bash、Git、curl 和常用 Unix 工具；可用 PLUM_BASH 指定 Bash")?;
+    let status = command.status().context(tr!("shell-tools"))?;
     if !status.success() {
-        bail!("上游 Shell 安装失败: {status}");
+        bail!("{}", tr!("shell-failed", "status" => status));
     }
     Ok(())
 }

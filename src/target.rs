@@ -59,7 +59,7 @@ impl PackageRef {
 #[allow(dead_code)]
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
-    #[error("无法识别的 target: {0}")]
+    #[error("{}", crate::localization::target_error(.0))]
     Unrecognized(String),
 }
 

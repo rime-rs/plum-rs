@@ -8,21 +8,21 @@ pub fn fetch_or_update(pkg: &PackageRef, path: &Path, no_update: bool) -> Result
         return clone(pkg, path);
     }
     if !path.join(".git").exists() {
-        println!("非 Git 目录，跳过更新: {}", path.display());
+        println!("{}", tr!("cache-not-git", "path" => path.display()));
         return Ok(());
     }
     let repo = Repository::open(path)?;
     let origin = repo.find_remote("origin")?;
     if origin.url()?.trim_end_matches(".git") != pkg.clone_url().trim_end_matches(".git") {
-        bail!("缓存 origin 与目标不同: {}", path.display());
+        bail!("{}", tr!("cache-origin", "path" => path.display()));
     }
     drop(origin);
     update_repository(&repo, pkg.branch.as_deref(), no_update)
 }
 
 fn clone(pkg: &PackageRef, path: &Path) -> Result<()> {
-    println!("下载: {}", pkg.clone_url());
-    let parent = path.parent().context("缓存目录没有父目录")?;
+    println!("{}", tr!("fetch-download", "url" => pkg.clone_url()));
+    let parent = path.parent().context(tr!("cache-no-parent"))?;
     std::fs::create_dir_all(parent)?;
     let temp = tempfile::tempdir_in(parent)?;
     let checkout = temp.path().join("checkout");
@@ -65,7 +65,7 @@ fn update_submodules(repo: &Repository) -> Result<()> {
         options.fetch(fetch);
         submodule
             .update(true, Some(&mut options))
-            .with_context(|| format!("更新子模块: {:?}", submodule.path()))?;
+            .with_context(|| tr!("submodule-update", "path" => submodule.path().display()))?;
         update_submodules(&submodule.open()?)?;
     }
     Ok(())
@@ -88,7 +88,7 @@ fn update_repository(repo: &Repository, requested: Option<&str>, no_update: bool
         let name = remote
             .default_branch()?
             .as_str()
-            .context("远端没有默认分支")?
+            .context(tr!("remote-default"))?
             .trim_start_matches("refs/heads/")
             .to_string();
         remote.disconnect()?;
@@ -142,7 +142,7 @@ fn update_repository(repo: &Repository, requested: Option<&str>, no_update: bool
     let mut status = git2::StatusOptions::new();
     status.include_untracked(false);
     if !repo.statuses(Some(&mut status))?.is_empty() {
-        bail!("缓存含本地修改，拒绝覆盖");
+        bail!("{}", tr!("cache-dirty"));
     }
     let remote_commit = repo.find_reference(&remote_ref)?.peel_to_commit()?;
     if switching {

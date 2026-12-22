@@ -13,6 +13,7 @@ fn command(plum: &Path, output: &Path) -> Command {
         .arg(output)
         .arg("--no-update");
     cmd.env_remove("no_update");
+    cmd.env("PLUM_LANG", "zh-Hans");
     cmd
 }
 fn cached(plum: &Path, name: &str) {
@@ -222,5 +223,102 @@ fn selection_feedback_and_confirmation_control_installation() {
         assert_eq!(stdout.contains("已取消安装。"), !installed);
         assert_eq!(output.join("wubi.schema.yaml").is_file(), installed);
         assert!(!output.join("luna-pinyin.schema.yaml").exists());
+    }
+}
+
+#[test]
+fn all_locales_render_help_menu_and_diagnostics() {
+    let temp = tempfile::tempdir().unwrap();
+    let plum = temp.path().join("cache");
+    cached(&plum, "wubi");
+    for (locale, about, selection, complete, invalid) in [
+        (
+            "en-US",
+            "Rime configuration manager",
+            "Selected (1): wubi",
+            "Done: updated 1 file",
+            "Unrecognized target",
+        ),
+        (
+            "zh-Hans",
+            "Rime 配置管理器",
+            "已选（1）：wubi",
+            "完成：更新 1 个文件",
+            "无法识别的目标",
+        ),
+        (
+            "zh-Hant",
+            "Rime 設定管理器",
+            "已選（1）：wubi",
+            "完成：更新 1 個檔案",
+            "無法辨識的目標",
+        ),
+        (
+            "ja-JP",
+            "Rime 設定マネージャー",
+            "選択済み（1 件）：wubi",
+            "完了：1 個のファイル",
+            "認識できない対象",
+        ),
+        (
+            "ko-KR",
+            "Rime 구성 관리자",
+            "선택됨(1개): wubi",
+            "완료: 파일 1개",
+            "인식할 수 없는 대상",
+        ),
+        (
+            "fr-FR",
+            "Rime configuration manager",
+            "Selected (1): wubi",
+            "Done: updated 1 file",
+            "Unrecognized target",
+        ),
+    ] {
+        let output = temp.path().join(locale);
+        let help = command(&plum, &output)
+            .env("PLUM_LANG", locale)
+            .arg("--help")
+            .output()
+            .unwrap();
+        assert!(help.status.success());
+        let help = String::from_utf8(help.stdout).unwrap();
+        assert!(help.contains(about), "{locale}: {help}");
+        assert!(help.contains("--select") && help.contains("--version"));
+        let version = command(&plum, &output)
+            .env("PLUM_LANG", locale)
+            .arg("--version")
+            .output()
+            .unwrap();
+        assert!(version.status.success());
+        assert!(String::from_utf8_lossy(&version.stdout).contains(env!("CARGO_PKG_VERSION")));
+        let mut child = command(&plum, &output)
+            .env("PLUM_LANG", locale)
+            .args(["--select", "wubi"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(b"1\n.\n").unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success(), "{locale}: {:?}", result);
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        assert!(
+            stdout.contains(selection) && stdout.contains(complete),
+            "{locale}: {stdout}"
+        );
+        assert!(output.join("wubi.schema.yaml").is_file());
+        let result = command(&plum, &output)
+            .env("PLUM_LANG", locale)
+            .arg("!invalid")
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(invalid),
+            "{locale}: {:?}",
+            result
+        );
     }
 }

@@ -23,20 +23,20 @@ fn checksum(bytes: &[u8]) -> String {
 fn version(s: &str) -> Result<Vec<u64>> {
     s.trim_start_matches('v')
         .split('.')
-        .map(|p| p.parse::<u64>().context("无法识别发行版本"))
+        .map(|p| p.parse::<u64>().context(tr!("release-invalid")))
         .collect()
 }
 
 pub fn replace_verified(path: &Path, bytes: &[u8], expected: &str) -> Result<()> {
     if !checksum(bytes).eq_ignore_ascii_case(expected) {
-        bail!("SHA256 不匹配，保留当前程序");
+        bail!("{}", tr!("hash-mismatch"));
     }
-    let parent = path.parent().context("程序没有父目录")?;
+    let parent = path.parent().context(tr!("program-no-parent"))?;
     let backup = tempfile::NamedTempFile::new_in(parent)?;
     let backup_path = backup.path().to_path_buf();
     backup.close()?;
     let permissions = std::fs::metadata(path)?.permissions();
-    std::fs::rename(path, &backup_path).context("无法备份当前程序")?;
+    std::fs::rename(path, &backup_path).context(tr!("backup-failed"))?;
     if let Err(error) = crate::files::atomic_write(path, bytes)
         .and_then(|_| std::fs::set_permissions(path, permissions).map_err(Into::into))
     {
@@ -44,24 +44,31 @@ pub fn replace_verified(path: &Path, bytes: &[u8], expected: &str) -> Result<()>
         if path.exists() {
             std::fs::remove_file(path)?;
         }
-        std::fs::rename(&backup_path, path).context("恢复旧程序失败")?;
+        std::fs::rename(&backup_path, path).context(tr!("restore-failed"))?;
         return Err(error);
     }
     if std::fs::remove_file(&backup_path).is_err() {
-        eprintln!("旧程序暂保留于 {}，退出后可删除", backup_path.display());
+        eprintln!(
+            "{}",
+            tr!("backup-retained", "path" => backup_path.display())
+        );
     }
     Ok(())
 }
 
 pub fn update() -> Result<()> {
-    let content = ureq::get("https://api.github.com/repos/rime-rs/plum-rs/releases/latest")
-        .header("User-Agent", "plum-rs")
-        .call()?
-        .into_body()
-        .read_to_string()?;
+    let content =
+        ureq::get("https://api.github.com/repos/rime-rs/plum-rs/releases/latest")
+            .header("User-Agent", "plum-rs")
+            .call()?
+            .into_body()
+            .read_to_string()?;
     let release: Release = yaml_serde::from_str(&content)?;
     if version(&release.tag_name)? <= version(env!("CARGO_PKG_VERSION"))? {
-        println!("当前已是最新版本: {}", env!("CARGO_PKG_VERSION"));
+        println!(
+            "{}",
+            tr!("already-latest", "version" => env!("CARGO_PKG_VERSION"))
+        );
         return Ok(());
     }
     let suffix = if cfg!(windows) { ".exe" } else { "" };
@@ -70,12 +77,12 @@ pub fn update() -> Result<()> {
         .assets
         .iter()
         .find(|a| a.name == asset_name)
-        .context("该版本没有当前平台的可执行文件")?;
+        .context(tr!("missing-platform"))?;
     let sums = release
         .assets
         .iter()
         .find(|a| a.name == "SHA256SUMS.txt")
-        .context("发行版本没有 SHA256SUMS.txt")?;
+        .context(tr!("missing-checksums"))?;
     for asset in [binary, sums] {
         let url = url::Url::parse(&asset.browser_download_url)?;
         if url.scheme() != "https"
@@ -84,7 +91,7 @@ pub fn update() -> Result<()> {
                 .path()
                 .starts_with("/rime-rs/plum-rs/releases/download/")
         {
-            bail!("拒绝非官方发行地址");
+            bail!("{}", tr!("unofficial-release"));
         }
     }
     let sums = ureq::get(&sums.browser_download_url)
@@ -99,7 +106,7 @@ pub fn update() -> Result<()> {
             let name = fields.next()?.trim_start_matches('*');
             (name == asset_name).then_some(sum)
         })
-        .context("校验清单中没有当前程序")?;
+        .context(tr!("missing-checksum"))?;
     let bytes = ureq::get(&binary.browser_download_url)
         .call()?
         .into_body()
@@ -107,7 +114,7 @@ pub fn update() -> Result<()> {
         .limit(128 * 1024 * 1024)
         .read_to_vec()?;
     replace_verified(&std::env::current_exe()?, &bytes, expected)?;
-    println!("已更新到 {}，请重新运行程序", release.tag_name);
+    println!("{}", tr!("updated", "version" => release.tag_name));
     Ok(())
 }
 
