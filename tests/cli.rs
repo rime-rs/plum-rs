@@ -187,3 +187,40 @@ fn explicit_interactive_mode_reads_targets_then_exits() {
     );
     assert!(output.join("luna-pinyin.schema.yaml").is_file());
 }
+
+#[test]
+fn selection_feedback_and_confirmation_control_installation() {
+    let temp = tempfile::tempdir().unwrap();
+    let plum = temp.path().join("cache");
+    cached(&plum, "wubi");
+    cached(&plum, "luna-pinyin");
+    for (case, input, installed) in [
+        ("confirm", "1\nwubi\n.\n", true),
+        ("cancel", "1\nquit\n", false),
+        ("eof", "1\n", false),
+        ("reset", "2\nclear\n1\n.\n", true),
+    ] {
+        let output = temp.path().join(case);
+        let mut child = command(&plum, &output)
+            .args(["--select", "wubi", "luna-pinyin"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success(), "{:?}", result);
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        assert!(stdout.contains("已选（1）："));
+        assert_eq!(stdout.contains("开始安装：wubi"), installed);
+        assert_eq!(stdout.contains("已取消安装。"), !installed);
+        assert_eq!(output.join("wubi.schema.yaml").is_file(), installed);
+        assert!(!output.join("luna-pinyin.schema.yaml").exists());
+    }
+}
